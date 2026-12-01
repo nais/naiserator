@@ -76,6 +76,7 @@ type OtelCollector struct {
 	Labels    []string `json:"labels"`
 	Namespace string   `json:"namespace"`
 	Port      int      `json:"port"`
+	HTTPPort  int      `json:"http-port"`
 	Protocol  string   `json:"protocol"`
 	Service   string   `json:"service"`
 	TLS       bool     `json:"tls"`
@@ -204,6 +205,7 @@ const (
 	ObservabilityOtelCollectorLabels              = "observability.otel.collector.labels"
 	ObservabilityOtelCollectorNamespace           = "observability.otel.collector.namespace"
 	ObservabilityOtelCollectorPort                = "observability.otel.collector.port"
+	ObservabilityOtelCollectorHTTPPort            = "observability.otel.collector.http-port"
 	ObservabilityOtelCollectorProtocol            = "observability.otel.collector.protocol"
 	ObservabilityOtelCollectorService             = "observability.otel.collector.service"
 	ObservabilityOtelCollectorTLS                 = "observability.otel.collector.tls"
@@ -288,6 +290,7 @@ func init() {
 	flag.Bool(ObservabilityOtelAutoInstrumentationEnabled, false, "enable OpenTelemetry auto-instrumentation")
 	flag.String(ObservabilityOtelAutoInstrumentationAppConfig, "nais-system/apps", "path to OpenTelemetry auto-instrumentation config")
 	flag.Int(ObservabilityOtelCollectorPort, 4317, "port used by the OpenTelemetry collector")
+	flag.Int(ObservabilityOtelCollectorHTTPPort, 4318, "HTTP port used by the OpenTelemetry collector for Python auto-instrumentation")
 	flag.Bool(ObservabilityOtelCollectorTLS, false, "use TLS for the OpenTelemetry collector")
 	flag.StringArray(ObservabilityOtelCollectorLabels, []string{}, "list of labels to be used by the OpenTelemetry collector")
 	flag.Int(RateLimitQPS, 20, "how quickly the rate limit burst bucket is filled per second")

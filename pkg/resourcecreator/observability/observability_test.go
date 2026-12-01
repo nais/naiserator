@@ -10,12 +10,175 @@ import (
 	"github.com/nais/naiserator/pkg/naiserator/config"
 	"github.com/nais/naiserator/pkg/resourcecreator/resource"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
+
+type observabilityTestConfig struct {
+	observability config.Observability
+}
+
+func (c observabilityTestConfig) GetObservability() config.Observability {
+	return c.observability
+}
+
+func TestCreateAutoInstrumentationTransport(t *testing.T) {
+	tests := []struct {
+		name             string
+		runtime          string
+		tracing          bool
+		port             int
+		httpPort         int
+		tls              bool
+		expectedPort     int
+		expectedProtocol string
+	}{
+		{
+			name:             "Python uses HTTP",
+			runtime:          "python",
+			port:             4317,
+			httpPort:         4318,
+			expectedPort:     4318,
+			expectedProtocol: "http/protobuf",
+		},
+		{
+			name:             "Python preserves TLS",
+			runtime:          "python",
+			port:             4317,
+			httpPort:         4318,
+			tls:              true,
+			expectedPort:     4318,
+			expectedProtocol: "http/protobuf",
+		},
+		{
+			name:             "Python HTTP port is independent of the configured gRPC port",
+			runtime:          "python",
+			port:             55680,
+			httpPort:         4318,
+			expectedPort:     4318,
+			expectedProtocol: "http/protobuf",
+		},
+		{
+			name:             "Python uses custom HTTP port",
+			runtime:          "python",
+			port:             55680,
+			httpPort:         8443,
+			tls:              true,
+			expectedPort:     8443,
+			expectedProtocol: "http/protobuf",
+		},
+		{
+			name:             "Java transport is unchanged",
+			runtime:          "java",
+			port:             4317,
+			httpPort:         8443,
+			expectedPort:     4317,
+			expectedProtocol: "grpc",
+		},
+		{
+			name:             "Node.js transport is unchanged",
+			runtime:          "nodejs",
+			port:             4317,
+			httpPort:         8443,
+			expectedPort:     4317,
+			expectedProtocol: "grpc",
+		},
+		{
+			name:             ".NET transport is unchanged",
+			runtime:          "dotnet",
+			port:             4317,
+			httpPort:         8443,
+			expectedPort:     4317,
+			expectedProtocol: "grpc",
+		},
+		{
+			name:             "Disabled Python auto-instrumentation does not affect manual tracing",
+			runtime:          "python",
+			tracing:          true,
+			port:             4317,
+			httpPort:         8443,
+			expectedPort:     4317,
+			expectedProtocol: "grpc",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := nais_io_v1alpha1.Application{
+				Name:      "my-app",
+				Namespace: "my-namespace",
+				Spec: nais_io_v1alpha1.ApplicationSpec{
+					Observability: &nais_io_v1.Observability{
+						AutoInstrumentation: &nais_io_v1.AutoInstrumentation{
+							Enabled: !tt.tracing,
+							Runtime: tt.runtime,
+						},
+						Tracing: &nais_io_v1.Tracing{Enabled: tt.tracing},
+					},
+				},
+			}
+			cfg := observabilityTestConfig{
+				observability: config.Observability{
+					Otel: config.Otel{
+						Enabled: true,
+						AutoInstrumentation: config.AutoInstrumentation{
+							Enabled:   true,
+							AppConfig: "nais-system/apps",
+						},
+						Collector: config.OtelCollector{
+							Namespace: "nais-system",
+							Service:   "opentelemetry-collector",
+							Port:      tt.port,
+							HTTPPort:  tt.httpPort,
+							Protocol:  "grpc",
+							TLS:       tt.tls,
+							Labels:    []string{"app=opentelemetry"},
+						},
+					},
+				},
+			}
+			ast := resource.NewAst()
+			ast.Env = []corev1.EnvVar{
+				{Name: otelExporterProtocol, Value: "grpc"},
+				{Name: otelExporterEndpoint, Value: "http://old-collector:4317"},
+			}
+
+			require.NoError(t, Create(&app, ast, cfg))
+
+			schema := "http"
+			if tt.tls {
+				schema = "https"
+			}
+			env := make(map[string]string)
+			for _, e := range ast.Env {
+				_, duplicate := env[e.Name]
+				assert.False(t, duplicate, "duplicate environment variable %s", e.Name)
+				env[e.Name] = e.Value
+			}
+			assert.Equal(t, tt.expectedProtocol, env[otelExporterProtocol])
+			assert.Equal(t, fmt.Sprintf("%s://opentelemetry-collector.nais-system:%d", schema, tt.expectedPort), env[otelExporterEndpoint])
+			assert.Equal(t, fmt.Sprintf("%t", !tt.tls), env[otelExporterInsecure])
+
+			require.Len(t, ast.Operations, 1)
+			require.IsType(t, &networkingv1.NetworkPolicy{}, ast.Operations[0].Resource)
+			netpol := ast.Operations[0].Resource.(*networkingv1.NetworkPolicy)
+			require.Len(t, netpol.Spec.Egress, 1)
+			require.Len(t, netpol.Spec.Egress[0].Ports, 1)
+			assert.Equal(t, intstr.FromInt(tt.expectedPort), *netpol.Spec.Egress[0].Ports[0].Port)
+			assert.Equal(t, map[string]string{"app": "opentelemetry"}, netpol.Spec.Egress[0].To[0].PodSelector.MatchLabels)
+			if !tt.tracing {
+				assert.Equal(t, "nais-system/apps", ast.Annotations[autoInstrumentationInjectAnnotationPrefix+tt.runtime])
+			}
+			assert.Equal(t, tt.port, cfg.observability.Otel.Collector.Port)
+			assert.Equal(t, tt.httpPort, cfg.observability.Otel.Collector.HTTPPort)
+			assert.Equal(t, "grpc", cfg.observability.Otel.Collector.Protocol)
+		})
+	}
+}
 
 func TestOtelEndpointFromConfig(t *testing.T) {
 	testCases := []struct {

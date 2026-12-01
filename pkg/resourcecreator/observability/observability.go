@@ -254,6 +254,11 @@ func Create(source Source, ast *resource.Ast, config Config) error {
 			return fmt.Errorf("auto-instrumentation is not supported for this cluster")
 		}
 
+		if obs.AutoInstrumentation != nil && obs.AutoInstrumentation.Enabled && obs.AutoInstrumentation.Runtime == "python" {
+			cfg.Otel.Collector.Protocol = "http/protobuf"
+			cfg.Otel.Collector.Port = cfg.Otel.Collector.HTTPPort
+		}
+
 		netpol, err := otelNetpol(source, cfg.Otel)
 		if err != nil {
 			return err
