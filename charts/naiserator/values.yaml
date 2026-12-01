@@ -65,6 +65,7 @@ naiserator:
           - "app.kubernetes.io/instance=nais-system.opentelemetry"
         namespace: "nais-system"
         port: 4317
+        http-port: 4318
         service: "opentelemetry-collector"
         tls: false
         protocol: "grpc"
