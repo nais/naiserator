@@ -21,7 +21,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7 # ratchet:exclude
-      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # ratchet:jdx/mise-action@v5.2.9
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # ratchet:jdx/mise-action@v5.4.0
       - run: mise run check
       - run: mise run test
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # ratchet:azure/setup-helm@v5
