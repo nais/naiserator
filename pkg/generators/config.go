@@ -27,10 +27,6 @@ type Options struct {
 	PostgresClusterEngine string
 }
 
-func (o *Options) GetAccessPolicyNotAllowedCIDRs() []string {
-	return o.Config.Features.AccessPolicyNotAllowedCIDRs
-}
-
 func (o *Options) GetAivenGeneration() int {
 	return o.Config.AivenGeneration
 }

@@ -25,7 +25,6 @@ naiserator:
     - gh-docker-credentials
     - gar-docker-credentials
   features:
-    access-policy-not-allowed-cidrs: []
     azurerator: false
     cnrm: true
     gar-toleration: false

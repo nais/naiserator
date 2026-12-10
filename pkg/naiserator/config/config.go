@@ -34,25 +34,24 @@ type Synchronizer struct {
 
 // Features should be kept sorted!
 type Features struct {
-	AccessPolicyNotAllowedCIDRs []string `json:"access-policy-not-allowed-cidrs"`
-	Azurerator                  bool     `json:"azurerator"`
-	CNRM                        bool     `json:"cnrm"`
-	GARToleration               bool     `json:"gar-toleration"`
-	GCP                         bool     `json:"gcp"`
-	HAProxy                     bool     `json:"haproxy"`
-	IDPorten                    bool     `json:"idporten"`
-	Jwker                       bool     `json:"jwker"`
-	Kafkarator                  bool     `json:"kafkarator"`
-	Maskinporten                bool     `json:"maskinporten"`
-	NAVCABundle                 bool     `json:"nav-ca-bundle"`
-	NetworkPolicy               bool     `json:"network-policy"`
-	Postgres                    bool     `json:"postgres"`
-	PrometheusOperator          bool     `json:"prometheus-operator"`
-	SQLInstanceInSharedVpc      bool     `json:"sql-instance-in-shared-vpc"`
-	Texas                       bool     `json:"texas"`
-	Vault                       bool     `json:"vault"`
-	Webhook                     bool     `json:"webhook"`
-	Wonderwall                  bool     `json:"wonderwall"`
+	Azurerator             bool `json:"azurerator"`
+	CNRM                   bool `json:"cnrm"`
+	GARToleration          bool `json:"gar-toleration"`
+	GCP                    bool `json:"gcp"`
+	HAProxy                bool `json:"haproxy"`
+	IDPorten               bool `json:"idporten"`
+	Jwker                  bool `json:"jwker"`
+	Kafkarator             bool `json:"kafkarator"`
+	Maskinporten           bool `json:"maskinporten"`
+	NAVCABundle            bool `json:"nav-ca-bundle"`
+	NetworkPolicy          bool `json:"network-policy"`
+	Postgres               bool `json:"postgres"`
+	PrometheusOperator     bool `json:"prometheus-operator"`
+	SQLInstanceInSharedVpc bool `json:"sql-instance-in-shared-vpc"`
+	Texas                  bool `json:"texas"`
+	Vault                  bool `json:"vault"`
+	Webhook                bool `json:"webhook"`
+	Wonderwall             bool `json:"wonderwall"`
 }
 
 type Observability struct {
@@ -177,7 +176,6 @@ const (
 	ClusterName                                   = "cluster-name"
 	DryRun                                        = "dry-run"
 	NaisNamespace                                 = "nais-namespace"
-	FeaturesAccessPolicyNotAllowedCIDRs           = "features.access-policy-not-allowed-cidrs"
 	FeaturesAzurerator                            = "features.azurerator"
 	FeaturesGCP                                   = "features.gcp"
 	FeaturesHAProxy                               = "features.haproxy"
@@ -254,10 +252,6 @@ func init() {
 	flag.String(GoogleCloudSQLProxyContainerImage, "", "Docker image of Cloud SQL Proxy container")
 	flag.String(APIServerIP, "", "IP to master in GCP, e.g. 172.16.0.2/32 for GCP")
 	flag.String(NaisNamespace, "nais-system", "namespace where nais resources are deployed")
-	flag.StringSlice(
-		FeaturesAccessPolicyNotAllowedCIDRs, []string{""},
-		"CIDRs that should not be included within the allowed IP Block rule for network policy",
-	)
 	flag.Bool(FeaturesNetworkPolicy, false, "enable creation of network policies")
 	flag.Bool(FeaturesVault, false, "enable use of vault secret injection")
 	flag.Bool(FeaturesGCP, false, "running in gcp and enable use of CNRM resources")

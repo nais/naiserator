@@ -20,7 +20,6 @@ type Source interface {
 
 type Config interface {
 	GetAPIServerIP() string
-	GetAccessPolicyNotAllowedCIDRs() []string
 	GetClusterName() string
 	GetAivenRange() string
 	GetIngressClasses(string) ([]string, error)
