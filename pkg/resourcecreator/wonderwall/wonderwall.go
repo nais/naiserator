@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/imdario/mergo"
 	nais_io_v1 "github.com/nais/liberator/pkg/apis/nais.io/v1"
@@ -48,6 +49,7 @@ type Source interface {
 	GetPort() int
 	GetPrometheus() *nais_io_v1.PrometheusConfig
 	GetReadiness() *nais_io_v1.Probe
+	GetTerminationGracePeriodSeconds() *int64
 }
 
 type Config interface {
@@ -77,12 +79,23 @@ func Create(source Source, ast *resource.Ast, naisCfg Config, wonderwallCfg Conf
 		container.EnvFrom = append(container.EnvFrom, pod.EnvFromSecret(encryptionKeySecret.GetName()))
 	}
 
-	ast.InitContainers = append(ast.InitContainers, *container)
+	// Use a regular container instead of a native sidecar so Wonderwall receives
+	// SIGTERM while the application is still serving.
+	//
+	// With a native sidecar:
+	//   - Wonderwall receives SIGTERM only after the application exits.
+	//   - Service discovery clients can still reuse keep-alive connections to
+	//     Wonderwall after the Pod is removed from service endpoints.
+	//   - Once the application's listener closes, Wonderwall's upstream dials fail
+	//     with connection refused, and clients receive 502 responses.
+	//
+	// Receiving SIGTERM earlier lets Wonderwall close idle client connections and
+	// finish in-flight requests while the application is still available.
+	ast.Containers = append(ast.Containers, *container)
 	ast.Labels["aiven"] = "enabled"
 	ast.Labels["otel"] = "enabled"
 	ast.Labels["wonderwall"] = "enabled"
 
-	// we don't use a named port due to Services/Endpoints/EndpointSlices not fully working with native sidecars prior to v1.33
 	ast.ServiceTargetPort = new(int32(Port))
 
 	return nil
@@ -159,7 +172,7 @@ func sidecarContainer(source Source, naisCfg Config, wonderwallCfg Configuration
 			{
 				ContainerPort: int32(Port),
 				Protocol:      corev1.ProtocolTCP,
-				Name:          "wonderwall", // purely informational, should not be referenced by Service resources prior to v1.33
+				Name:          "wonderwall",
 			},
 			{
 				ContainerPort: int32(MetricsPort),
@@ -172,9 +185,8 @@ func sidecarContainer(source Source, naisCfg Config, wonderwallCfg Configuration
 				Name:          "ww-probe",
 			},
 		},
-		Resources:     pod.ResourceLimits(*resourceReqs),
-		RestartPolicy: new(corev1.ContainerRestartPolicyAlways),
-		// StartupProbe ensures that the sidecar is ready to handle requests before the main application starts.
+		Resources: pod.ResourceLimits(*resourceReqs),
+		// Keep the Pod unready until Wonderwall can handle requests.
 		StartupProbe: &corev1.Probe{
 			HTTPGet: &corev1.HTTPGetAction{
 				Path: "/healthz",
@@ -211,6 +223,11 @@ func resourceRequirements(cfg Configuration) (*nais_io_v1.ResourceRequirements, 
 }
 
 func envVars(source Source, naisCfg Config, cfg Configuration) []corev1.EnvVar {
+	shutdownGracefulPeriod := corev1.DefaultTerminationGracePeriodSeconds * time.Second
+	if seconds := source.GetTerminationGracePeriodSeconds(); seconds != nil {
+		shutdownGracefulPeriod = time.Duration(*seconds) * time.Second
+	}
+
 	result := []corev1.EnvVar{
 		{
 			Name:  "WONDERWALL_OPENID_PROVIDER",
@@ -244,6 +261,17 @@ func envVars(source Source, naisCfg Config, cfg Configuration) []corev1.EnvVar {
 		{
 			Name:  "WONDERWALL_PROBE_BIND_ADDRESS",
 			Value: fmt.Sprintf("0.0.0.0:%d", ProbePort),
+		},
+		{
+			// The total shutdown budget includes the initial wait.
+			Name:  "WONDERWALL_SHUTDOWN_GRACEFUL_PERIOD",
+			Value: shutdownGracefulPeriod.String(),
+		},
+		{
+			// Wait for endpoint propagation, but drain before the default 5s preStop ends.
+			// Keep a margin below that delay; revisit if the default changes.
+			Name:  "WONDERWALL_SHUTDOWN_WAIT_BEFORE_PERIOD",
+			Value: "4s",
 		},
 	}
 

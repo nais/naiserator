@@ -51,7 +51,7 @@ tests:
                   team: mynamespace
                   wonderwall: enabled
               spec:
-                initContainers:
+                containers:
                   - env:
                       - name: WONDERWALL_OPENID_PROVIDER
                         value: ^azure$
@@ -69,6 +69,10 @@ tests:
                         value: ^0.0.0.0:7565$
                       - name: WONDERWALL_PROBE_BIND_ADDRESS
                         value: ^0.0.0.0:7566$
+                      - name: WONDERWALL_SHUTDOWN_GRACEFUL_PERIOD
+                        value: ^30s$
+                      - name: WONDERWALL_SHUTDOWN_WAIT_BEFORE_PERIOD
+                        value: ^4s$
                       - name: OTEL_SERVICE_NAME
                         value: ^wonderwall$
                       - name: OTEL_RESOURCE_ATTRIBUTES
@@ -94,7 +98,6 @@ tests:
                       - containerPort: 7565
                         name: ww-metrics
                         protocol: TCP
-                    restartPolicy: Always
                     resources:
                       limits:
                         cpu: "2"
