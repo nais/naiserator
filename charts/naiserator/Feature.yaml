@@ -111,10 +111,8 @@ values:
       template: '{{eq .Kind "onprem"}}'
   naiserator.features.wonderwall:
     displayName: Enable Wonderwall
-    config:
-      type: bool
-    ignoreKind:
-      - onprem
+    computed:
+      template: '{{ne .Kind "onprem"}}'
   naiserator.fqdn-policy.enabled:
     displayName: Enable FQDN policy
     config:
