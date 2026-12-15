@@ -1,6 +1,6 @@
 module github.com/nais/naiserator
 
-go 1.27.5
+go 1.27
 
 tool (
 	golang.org/x/tools/cmd/deadcode
